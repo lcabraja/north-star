@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "sort": "bun run scripts/sort-imports.ts"
+    "sort": "bunx @lcabraja/sort-imports"
   },
   "dependencies": {
     "@radix-ui/react-popover": "^1.1.15",
