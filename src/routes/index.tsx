@@ -1,118 +1,190 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { useQuery, useMutation } from 'convex/react'
+import { Send, Sun, Moon, Monitor, X } from 'lucide-react'
+import { useState } from 'react'
+
+import { useTheme } from '@/components/theme-provider'
+import { Button } from '@/components/ui/button'
 import {
-  Zap,
-  Server,
-  Route as RouteIcon,
-  Shield,
-  Waves,
-  Sparkles,
-} from 'lucide-react'
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { api } from '@/convex/_generated/api'
 
 export const Route = createFileRoute('/')({ component: App })
 
 function App() {
-  const features = [
-    {
-      icon: <Zap className="w-12 h-12 text-cyan-400" />,
-      title: 'Powerful Server Functions',
-      description:
-        'Write server-side code that seamlessly integrates with your client components. Type-safe, secure, and simple.',
-    },
-    {
-      icon: <Server className="w-12 h-12 text-cyan-400" />,
-      title: 'Flexible Server Side Rendering',
-      description:
-        'Full-document SSR, streaming, and progressive enhancement out of the box. Control exactly what renders where.',
-    },
-    {
-      icon: <RouteIcon className="w-12 h-12 text-cyan-400" />,
-      title: 'API Routes',
-      description:
-        'Build type-safe API endpoints alongside your application. No separate backend needed.',
-    },
-    {
-      icon: <Shield className="w-12 h-12 text-cyan-400" />,
-      title: 'Strongly Typed Everything',
-      description:
-        'End-to-end type safety from server to client. Catch errors before they reach production.',
-    },
-    {
-      icon: <Waves className="w-12 h-12 text-cyan-400" />,
-      title: 'Full Streaming Support',
-      description:
-        'Stream data from server to client progressively. Perfect for AI applications and real-time updates.',
-    },
-    {
-      icon: <Sparkles className="w-12 h-12 text-cyan-400" />,
-      title: 'Next Generation Ready',
-      description:
-        'Built from the ground up for modern web applications. Deploy anywhere JavaScript runs.',
-    },
-  ]
+  const tasks = useQuery(api.tasks.list)
+  const addTask = useMutation(api.tasks.add)
+  const [text, setText] = useState('')
+  const { theme, setTheme } = useTheme()
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null)
+
+  const handleSubmit = async (e?: React.FormEvent, atTop = false) => {
+    e?.preventDefault()
+    if (!text.trim()) return
+    await addTask({ text, atTop })
+    setText('')
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault() // Prevent duplicate submission from form onSubmit
+      if (e.metaKey || e.ctrlKey) {
+        handleSubmit(undefined, true)
+      } else {
+        handleSubmit()
+      }
+    }
+  }
+
+  const handleTaskClick = (e: React.MouseEvent, taskId: string) => {
+    if (e.metaKey || e.ctrlKey) {
+      e.preventDefault()
+      setFocusedTaskId(taskId)
+    }
+  }
+
+  const focusedTask = tasks?.find(t => t._id === focusedTaskId)
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900">
-      <section className="relative py-20 px-6 text-center overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/10 via-blue-500/10 to-purple-500/10"></div>
-        <div className="relative max-w-5xl mx-auto">
-          <div className="flex items-center justify-center gap-6 mb-6">
-            <img
-              src="/tanstack-circle-logo.png"
-              alt="TanStack Logo"
-              className="w-24 h-24 md:w-32 md:h-32"
-            />
-            <h1 className="text-6xl md:text-7xl font-black text-white [letter-spacing:-0.08em]">
-              <span className="text-gray-300">TANSTACK</span>{' '}
-              <span className="bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">
-                START
-              </span>
-            </h1>
-          </div>
-          <p className="text-2xl md:text-3xl text-gray-300 mb-4 font-light">
-            The framework for next generation AI applications
-          </p>
-          <p className="text-lg text-gray-400 max-w-3xl mx-auto mb-8">
-            Full-stack framework powered by TanStack Router for React and Solid.
-            Build modern applications with server functions, streaming, and type
-            safety.
-          </p>
-          <div className="flex flex-col items-center gap-4">
-            <a
-              href="https://tanstack.com/start"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-8 py-3 bg-cyan-500 hover:bg-cyan-600 text-white font-semibold rounded-lg transition-colors shadow-lg shadow-cyan-500/50"
-            >
-              Documentation
-            </a>
-            <p className="text-gray-400 text-sm mt-2">
-              Begin your TanStack Start journey by editing{' '}
-              <code className="px-2 py-1 bg-slate-700 rounded text-cyan-400">
-                /src/routes/index.tsx
-              </code>
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="py-16 px-6 max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {features.map((feature, index) => (
-            <div
-              key={index}
-              className="bg-slate-800/50 backdrop-blur-sm border border-slate-700 rounded-xl p-6 hover:border-cyan-500/50 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/10"
-            >
-              <div className="mb-4">{feature.icon}</div>
-              <h3 className="text-xl font-semibold text-white mb-3">
-                {feature.title}
-              </h3>
-              <p className="text-gray-400 leading-relaxed">
-                {feature.description}
-              </p>
+    <div className="flex flex-col h-screen bg-background text-foreground font-sans">
+      {/* Task List (Chat Area) */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="max-w-4xl mx-auto space-y-4 relative">
+          {focusedTaskId ? (
+            <div className="fixed inset-0 z-50 bg-background flex flex-col items-center justify-center p-6 animate-in fade-in zoom-in duration-300">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute top-4 right-4 rounded-full"
+                onClick={() => setFocusedTaskId(null)}
+              >
+                <X className="w-6 h-6" />
+              </Button>
+              {focusedTask && (
+                <div className="w-full max-w-2xl bg-card border border-border rounded-3xl p-12 shadow-2xl">
+                  <p className="text-3xl md:text-4xl font-medium leading-tight text-center">
+                    {focusedTask.text}
+                  </p>
+                </div>
+              )}
             </div>
-          ))}
+          ) : (
+            <>
+              {tasks === undefined ? (
+                <div className="flex items-center justify-center h-full text-muted-foreground py-20">
+                  Loading tasks...
+                </div>
+              ) : tasks.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-muted-foreground py-20">
+                  No tasks yet. Start by typing below!
+                </div>
+              ) : (
+                tasks.map((task) => (
+                  <div
+                    key={task._id}
+                    className="w-full"
+                    onClick={(e) => handleTaskClick(e, task._id)}
+                  >
+                    <div className="group bg-card hover:bg-accent/50 transition-all rounded-2xl p-4 shadow-sm border border-border cursor-pointer select-none">
+                      <p className="text-sm md:text-base leading-relaxed">
+                        {task.text}
+                      </p>
+                      <div className="flex items-center justify-between mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <span className="text-[10px] text-muted-foreground">
+                          {new Date(task._creationTime).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground italic">
+                          Cmd + Click to focus
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </>
+          )}
         </div>
-      </section>
+      </div>
+
+      {/* Input Area (Hidden in focus mode) */}
+      {!focusedTaskId && (
+        <div className="p-4 border-t border-border bg-card/50 backdrop-blur-md">
+          <form
+            onSubmit={(e) => {
+              handleSubmit(e)
+            }}
+            className="max-w-4xl mx-auto flex gap-2"
+          >
+            <input
+              type="text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Type a new task..."
+              className="flex-1 bg-muted border border-input rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-all placeholder:text-muted-foreground"
+            />
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="rounded-full shrink-0"
+                >
+                  {theme === "light" && <Sun className="w-4 h-4 text-orange-500" />}
+                  {theme === "dark" && <Moon className="w-4 h-4 text-blue-400" />}
+                  {theme === "system" && <Monitor className="w-4 h-4 text-slate-400" />}
+                  <span className="sr-only">Toggle theme</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-40 p-2" align="end">
+                <div className="flex flex-col gap-1">
+                  <Button
+                    variant={theme === "light" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="justify-start gap-2"
+                    onClick={() => setTheme("light")}
+                  >
+                    <Sun className="w-4 h-4" /> Light
+                  </Button>
+                  <Button
+                    variant={theme === "dark" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="justify-start gap-2"
+                    onClick={() => setTheme("dark")}
+                  >
+                    <Moon className="w-4 h-4" /> Dark
+                  </Button>
+                  <Button
+                    variant={theme === "system" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="justify-start gap-2"
+                    onClick={() => setTheme("system")}
+                  >
+                    <Monitor className="w-4 h-4" /> System
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            <Button
+              type="submit"
+              size="icon"
+              className="rounded-full bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-900/20 shrink-0"
+              disabled={!text.trim()}
+            >
+              <Send className="w-4 h-4" />
+              <span className="sr-only">Add Task</span>
+            </Button>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

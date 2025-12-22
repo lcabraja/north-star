@@ -1,10 +1,11 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
+import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
+import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
+import { ConvexProvider } from 'convex/react'
 
-import Header from '../components/Header'
-
-import appCss from '../styles.css?url'
+import { ThemeProvider } from '@/components/theme-provider'
+import { convex } from '@/lib/convex'
+import appCss from '@/styles.css?url'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -29,6 +30,13 @@ export const Route = createRootRoute({
   }),
 
   shellComponent: RootDocument,
+  component: () => (
+    <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
+      <ConvexProvider client={convex}>
+        <Outlet />
+      </ConvexProvider>
+    </ThemeProvider>
+  ),
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
@@ -38,7 +46,6 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <Header />
         {children}
         <TanStackDevtools
           config={{

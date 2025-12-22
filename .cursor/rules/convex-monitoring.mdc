@@ -1,0 +1,17 @@
+---
+description: Rule to ensure Convex terminal output is monitored for errors after changes.
+globs: convex/**/*
+---
+
+# Convex Terminal Monitoring
+
+When editing files in the `convex/` directory, you MUST:
+
+1.  Check the terminal output files (usually located in the `terminals/` folder provided in the system context) immediately after any change.
+2.  Look for deployment status messages:
+    *   `✔ Convex functions ready!` indicates success.
+    *   `✘ [ERROR]` or `✖ esbuild failed` indicates build/resolution errors.
+    *   `ArgumentValidationError` indicates a mismatch between client calls and server validators.
+    *   `Schema validation failed` indicates data inconsistency or missing required fields.
+3.  If any errors are present in the latest terminal output, prioritize fixing them before proceeding with other tasks.
+4.  If you see "Could not resolve" errors while using Bun, suggest running commands with `bunx convex ...`.
