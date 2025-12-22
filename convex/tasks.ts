@@ -60,3 +60,10 @@ export const reorder = mutation({
     await ctx.db.patch(args.id, { position: args.newPosition });
   },
 });
+
+export const remove = mutation({
+  args: { id: v.id("tasks") },
+  handler: async (ctx, args) => {
+    await ctx.db.delete(args.id);
+  },
+});

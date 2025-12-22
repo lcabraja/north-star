@@ -2,38 +2,15 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery, useMutation } from 'convex/react'
 import { ChevronLeft, Calendar, Clock, ArrowLeft, Eye, Edit3, Save, X as CloseIcon, Copy, Check } from 'lucide-react'
 import { useState, useEffect } from 'react'
-import ReactMarkdown from 'react-markdown'
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import { api } from '@/convex/_generated/api'
 import { Id } from '@/convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
+import { TaskMarkdown } from '@/components/task-markdown'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/tasks/$taskId')({
   component: TaskDetail,
 })
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="h-6 w-6 hover:bg-muted-foreground/20 text-muted-foreground transition-all"
-      onClick={handleCopy}
-    >
-      {copied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-    </Button>
-  )
-}
 
 function TaskDetail() {
   const { taskId } = Route.useParams()
@@ -70,8 +47,8 @@ function TaskDetail() {
     )
   }
 
-  const lineCount = task.text.split('\n').length
-  const isShortTask = lineCount <= 3
+  const lineCount = task.text.trim().split('\n').length
+  const isShortTask = lineCount === 1
 
   const handleSave = async () => {
     await updateTask({ id: taskId as Id<'tasks'>, text: editText })
@@ -169,56 +146,13 @@ function TaskDetail() {
                 "p-8 md:p-12 lg:p-16 flex-1 flex flex-col",
                 isShortTask && "justify-center items-center text-center"
               )}>
-                <div className={cn(
-                  "max-w-none prose prose-slate dark:prose-invert prose-p:my-2 prose-headings:mb-4 prose-headings:mt-6 prose-pre:bg-transparent prose-pre:p-0",
-                  isShortTask ? "text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.1] prose-h1:text-inherit prose-p:text-inherit" : "prose-lg"
-                )}>
-                  <ReactMarkdown
-                    components={{
-                      code({ node, inline, className, children, ...props }: any) {
-                        const match = /language-(\w+)/.exec(className || '')
-                        const codeString = String(children).replace(/\n$/, '')
-                        return !inline && match ? (
-                          <div className="rounded-md overflow-hidden my-6 border border-border bg-muted/20">
-                            <div className="bg-muted px-4 py-1.5 text-[10px] font-mono text-muted-foreground border-b border-border flex justify-between items-center">
-                              <span>{match[1].toUpperCase()}</span>
-                              <CopyButton text={codeString} />
-                            </div>
-                            <div className="p-4">
-                              <SyntaxHighlighter
-                                style={oneDark}
-                                language={match[1]}
-                                PreTag="div"
-                                customStyle={{ 
-                                  margin: 0, 
-                                  padding: 0, 
-                                  borderRadius: 0, 
-                                  background: 'transparent',
-                                  fontSize: '0.9em'
-                                }}
-                                codeTagProps={{ 
-                                  style: { 
-                                    background: 'transparent',
-                                    padding: 0
-                                  } 
-                                }}
-                                {...props}
-                              >
-                                {codeString}
-                              </SyntaxHighlighter>
-                            </div>
-                          </div>
-                        ) : (
-                          <code className={cn("bg-muted px-1.5 py-0.5 rounded text-cyan-500 font-mono text-[0.9em]", className)} {...props}>
-                            {children}
-                          </code>
-                        )
-                      }
-                    }}
-                  >
-                    {task.text}
-                  </ReactMarkdown>
-                </div>
+                <TaskMarkdown
+                  text={task.text}
+                  className={cn(
+                    "max-w-none prose prose-slate dark:prose-invert prose-p:my-2 prose-headings:mb-4 prose-headings:mt-6 prose-pre:bg-transparent prose-pre:p-0",
+                    isShortTask ? "text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.1] prose-h1:text-inherit prose-p:text-inherit" : "prose-lg"
+                  )}
+                />
               </div>
             )}
           </div>

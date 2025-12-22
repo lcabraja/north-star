@@ -1,98 +1,181 @@
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery, useMutation } from 'convex/react'
-import { Send, Sun, Moon, Monitor, Pin, GripVertical } from 'lucide-react'
-import { useState, useRef, useEffect } from 'react'
 import {
   DndContext,
-  closestCenter,
+  DragEndEvent,
+  DragOverlay,
+  DragStartEvent,
   KeyboardSensor,
   PointerSensor,
+  closestCenter,
   useSensor,
   useSensors,
-  DragEndEvent,
-  DragStartEvent,
-  DragOverlay,
 } from '@dnd-kit/core'
 import {
-  arrayMove,
   SortableContext,
+  arrayMove,
   sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
   useSortable,
+  verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
+import { GripVertical, Monitor, Moon, Pin, Send, Sun, Trash2, Maximize2 } from 'lucide-react'
 
-import { useTheme } from '@/components/theme-provider'
-import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover"
+} from '@/components/ui/popover'
+import { TaskMarkdown } from '@/components/task-markdown'
 import { api } from '@/convex/_generated/api'
 import { Id } from '@/convex/_generated/dataModel'
+import { useTheme } from '@/components/theme-provider'
+import { cn } from '@/lib/utils'
+
+type Task = {
+  _id: Id<'tasks'>
+  _creationTime: number
+  text: string
+  position?: number
+}
 
 export const Route = createFileRoute('/')({ component: App })
 
-// ============================================================================
-// TaskCard - Pure presentational component for a task
-// ============================================================================
+// -----------------------------------------------------------------------------
+// Presentational: Task Card
+// -----------------------------------------------------------------------------
 function TaskCard({
   task,
   isPinned = false,
   isDragging = false,
   isOverlay = false,
   onTaskClick,
+  onDelete,
+  onPin,
+  onFocus,
 }: {
-  task: { _id: string; text: string; _creationTime: number }
+  task: Task
   isPinned?: boolean
   isDragging?: boolean
   isOverlay?: boolean
-  onTaskClick?: (e: React.MouseEvent, taskId: string) => void
+  onTaskClick?: (e: React.MouseEvent, id: Id<'tasks'>) => void
+  onDelete?: (id: Id<'tasks'>) => void
+  onPin?: (id: Id<'tasks'>) => void
+  onFocus?: (id: Id<'tasks'>) => void
 }) {
+  const allLines = task.text.replace(/\r\n/g, '\n').split('\n')
+  const isMultiline = allLines.length > 1
+  const isTruncated = allLines.length > 3
+  const previewLines = allLines.slice(0, 3)
+  if (isTruncated && previewLines.length > 0) {
+    previewLines[previewLines.length - 1] = `${previewLines[previewLines.length - 1]} …`
+  }
+  const previewText = previewLines.join('\n')
+
   return (
     <div
       className={cn(
-        "rounded-2xl p-4 border cursor-pointer select-none relative",
-        // Base transitions for color changes
-        "transition-[background-color,border-color,box-shadow,color] duration-500 ease-out",
-        // Pinned styling
+        'group rounded-2xl p-4 border cursor-pointer select-none relative transition-[background-color,border-color,box-shadow,color] duration-200 ease-out',
         isPinned
-          ? "bg-rose-500 text-white border-rose-600 shadow-lg shadow-rose-500/20"
-          : "bg-card hover:bg-accent/50 border-border shadow-sm",
-        // Overlay styling (the ghost that follows the cursor)
-        isOverlay && "shadow-2xl ring-2 ring-primary/30 scale-[1.02]",
-        // When being dragged, hide the original
-        isDragging && "opacity-0",
+          ? 'bg-rose-500 text-white border-rose-600 shadow-lg shadow-rose-500/20'
+          : 'bg-card hover:bg-accent/50 border-border shadow-sm',
+        isOverlay && 'shadow-2xl ring-2 ring-primary/30 scale-[1.02]',
+        isDragging && 'opacity-0'
       )}
       onClick={(e) => onTaskClick?.(e, task._id)}
     >
-      <p className={cn(
-        "text-sm md:text-base leading-relaxed break-words line-clamp-3",
-        isPinned && "font-semibold"
-      )}>
-        {task.text}
-      </p>
+      <div className="flex justify-between items-start gap-4">
+        {isMultiline ? (
+          <TaskMarkdown
+            text={previewText}
+            className={cn(
+              'flex-1 text-sm md:text-base leading-relaxed break-words',
+              'max-w-none prose prose-p:my-2 prose-headings:mb-4 prose-headings:mt-6 prose-pre:bg-transparent prose-pre:p-0',
+              isPinned ? 'prose-invert font-semibold' : 'prose-slate dark:prose-invert'
+            )}
+          />
+        ) : (
+          <p
+            className={cn(
+              'text-sm md:text-base leading-relaxed break-words flex-1 whitespace-pre-wrap',
+              isPinned && 'font-semibold'
+            )}
+          >
+            {previewText}
+          </p>
+        )}
+
+        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          {isPinned ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-rose-100 hover:bg-rose-400 hover:text-white"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFocus?.(task._id);
+              }}
+            >
+              <Maximize2 className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:bg-rose-100 hover:text-rose-600"
+              onClick={(e) => {
+                e.stopPropagation();
+                onPin?.(task._id);
+              }}
+            >
+              <Pin className="h-4 w-4" />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              "h-8 w-8",
+              isPinned
+                ? "text-rose-100 hover:bg-rose-400 hover:text-white"
+                : "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete?.(task._id);
+            }}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between mt-2">
-        <span className={cn(
-          "text-[10px] transition-colors duration-500",
-          isPinned ? "text-rose-100" : "text-muted-foreground"
-        )}>
+        <span
+          className={cn(
+            'text-[10px] transition-colors duration-200',
+            isPinned ? 'text-rose-100' : 'text-muted-foreground'
+          )}
+        >
           {new Date(task._creationTime).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
           })}
         </span>
         <div className="flex items-center gap-2">
-          <Pin className={cn(
-            "w-3 h-3 fill-current transition-opacity duration-500",
-            isPinned ? "opacity-100 text-rose-100" : "opacity-0"
-          )} />
-          <span className={cn(
-            "text-[10px] italic transition-opacity duration-300",
-            isPinned ? "text-rose-100" : "text-muted-foreground opacity-0 group-hover:opacity-100"
-          )}>
-            {isPinned ? "Pinned Task" : "Cmd + Click to focus"}
+          {isPinned && (
+            <Pin className="w-3 h-3 text-rose-100 fill-current" />
+          )}
+          <span
+            className={cn(
+              'text-[10px] italic transition-opacity duration-200',
+              isPinned
+                ? 'text-rose-100'
+                : 'text-muted-foreground opacity-0 group-hover:opacity-100'
+            )}
+          >
+            Cmd + Click to focus
           </span>
         </div>
       </div>
@@ -100,17 +183,23 @@ function TaskCard({
   )
 }
 
-// ============================================================================
-// SortableTaskItem - Wraps TaskCard with drag handle and sortable behavior
-// ============================================================================
+// -----------------------------------------------------------------------------
+// Sortable List Item
+// -----------------------------------------------------------------------------
 function SortableTaskItem({
   task,
   isPinned,
   onTaskClick,
+  onDelete,
+  onPin,
+  onFocus,
 }: {
-  task: { _id: string; text: string; _creationTime: number }
+  task: Task
   isPinned: boolean
-  onTaskClick: (e: React.MouseEvent, taskId: string) => void
+  onTaskClick: (e: React.MouseEvent, id: Id<'tasks'>) => void
+  onDelete: (id: Id<'tasks'>) => void
+  onPin: (id: Id<'tasks'>) => void
+  onFocus: (id: Id<'tasks'>) => void
 }) {
   const {
     attributes,
@@ -119,137 +208,87 @@ function SortableTaskItem({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: task._id })
+  } = useSortable({ id: task._id, disabled: isPinned })
 
-  // Only apply Y translation, let the list handle X positioning
   const style: React.CSSProperties = {
     transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
-    transition,
+    transition: transform ? 'transform 200ms ease-out' : transition,
   }
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="group relative"
-    >
-      {/* Drag Handle - positioned outside the card */}
-      <button
-        {...attributes}
-        {...listeners}
-        className={cn(
-          "absolute -left-10 top-1/2 -translate-y-1/2 p-2 rounded-md",
-          "opacity-0 group-hover:opacity-100 transition-opacity duration-200",
-          "cursor-grab active:cursor-grabbing",
-          "hover:bg-accent/50",
-          isPinned ? "text-rose-400 hover:text-rose-500" : "text-muted-foreground hover:text-foreground"
-        )}
-        aria-label="Drag to reorder"
-      >
-        <GripVertical className="w-5 h-5" />
-      </button>
+    <div ref={setNodeRef} style={style} className="group relative">
+      {!isPinned && (
+        <button
+          {...attributes}
+          {...listeners}
+          className={cn(
+            'absolute -left-10 top-1/2 -translate-y-1/2 p-2 rounded-md',
+            'opacity-0 group-hover:opacity-100 transition-opacity duration-200',
+            'cursor-grab active:cursor-grabbing hover:bg-accent/50',
+            'text-muted-foreground hover:text-foreground'
+          )}
+          aria-label="Drag to reorder"
+        >
+          <GripVertical className="w-5 h-5" />
+        </button>
+      )}
 
-      {/* The actual card */}
       <TaskCard
         task={task}
         isPinned={isPinned}
         isDragging={isDragging}
         onTaskClick={onTaskClick}
+        onDelete={onDelete}
+        onPin={onPin}
+        onFocus={onFocus}
       />
     </div>
   )
 }
 
-// ============================================================================
-// PinnedTaskWrapper - Handles sticky positioning for the top task
-// ============================================================================
-function PinnedTaskWrapper({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="sticky top-0 z-50 pt-4 pb-4 bg-background -mt-4">
-      {/* Curtain above to hide scrolling content */}
-      <div className="absolute -top-[100vh] left-0 right-0 h-[100vh] bg-background pointer-events-none" />
-      {/* Fade gradient below the pinned task */}
-      <div className="absolute top-full left-0 right-0 h-8 bg-gradient-to-b from-background to-transparent pointer-events-none" />
-      {children}
-    </div>
-  )
-}
-
-// ============================================================================
-// TaskList - The main sortable list component
-// ============================================================================
-function TaskList({
-  tasks,
-  onTaskClick,
-}: {
-  tasks: Array<{ _id: string; text: string; _creationTime: number; position?: number }>
-  onTaskClick: (e: React.MouseEvent, taskId: string) => void
-}) {
-  return (
-    <SortableContext items={tasks.map(t => t._id)} strategy={verticalListSortingStrategy}>
-      <div className="flex flex-col gap-4">
-        {tasks.map((task, index) => {
-          const isPinned = index === 0
-          const content = (
-            <SortableTaskItem
-              key={task._id}
-              task={task}
-              isPinned={isPinned}
-              onTaskClick={onTaskClick}
-            />
-          )
-
-          // Wrap the first task in the sticky container
-          if (isPinned) {
-            return (
-              <PinnedTaskWrapper key={task._id}>
-                {content}
-              </PinnedTaskWrapper>
-            )
-          }
-
-          return content
-        })}
-      </div>
-    </SortableContext>
-  )
-}
-
-// ============================================================================
-// Main App Component
-// ============================================================================
+// -----------------------------------------------------------------------------
+// Main App
+// -----------------------------------------------------------------------------
 function App() {
-  const tasks = useQuery(api.tasks.list)
+  const queryTasks = useQuery(api.tasks.list)
   const addTask = useMutation(api.tasks.add)
   const reorderTask = useMutation(api.tasks.reorder)
+  const deleteTask = useMutation(api.tasks.remove)
+
+  const [orderedTasks, setOrderedTasks] = useState<Task[]>([])
+  const [activeId, setActiveId] = useState<Id<'tasks'> | null>(null)
   const [text, setText] = useState('')
-  const [activeId, setActiveId] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const pinnedRef = useRef<HTMLDivElement>(null)
+  const [pinnedHeight, setPinnedHeight] = useState(0)
   const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
+
+  // Track height of pinned task to offset the list
+  useEffect(() => {
+    if (pinnedRef.current) {
+      setPinnedHeight(pinnedRef.current.offsetHeight)
+    }
+  }, [orderedTasks[0]])
+
+  // Improved sync effect to handle new items and order changes
+  useEffect(() => {
+    if (!queryTasks) return
+    setOrderedTasks(queryTasks as Task[])
+  }, [queryTasks])
 
   // Auto-resize textarea up to 3 lines
   useEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) return
-
-    // Reset height to auto to get the correct scrollHeight
     textarea.style.height = 'auto'
-
-    // Calculate line height (approximately 20px for text-sm with leading-relaxed)
     const lineHeight = 24
-    const maxHeight = lineHeight * 3 + 16 // 3 lines + padding
-
-    // Set the height, capped at max
-    const newHeight = Math.min(textarea.scrollHeight, maxHeight)
-    textarea.style.height = `${newHeight}px`
+    const maxHeight = lineHeight * 3 + 12
+    textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`
   }, [text])
 
-  // Sensors with activation constraint to prevent accidental drags
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 8 },
-    }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
@@ -260,18 +299,12 @@ function App() {
     if (!text.trim()) return
     await addTask({ text, atTop })
     setText('')
-    // Reset textarea height
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-    }
+    if (textareaRef.current) textareaRef.current.style.height = 'auto'
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter') {
-      // Shift+Enter creates a new line, Enter submits
-      if (e.shiftKey) {
-        return // Let the default behavior create a new line
-      }
+      if (e.shiftKey) return
       e.preventDefault()
       if (e.metaKey || e.ctrlKey) {
         handleSubmit(undefined, true)
@@ -281,63 +314,112 @@ function App() {
     }
   }
 
-  const handleTaskClick = (e: React.MouseEvent, taskId: string) => {
+  const handleTaskClick = (e: React.MouseEvent, taskId: Id<'tasks'>) => {
     if (e.metaKey || e.ctrlKey) {
       e.preventDefault()
       navigate({ to: '/tasks/$taskId', params: { taskId } })
     }
   }
 
+  const handlePinTask = async (taskId: Id<'tasks'>) => {
+    if (orderedTasks.length < 2) return
+    const currentMin = orderedTasks[0].position ?? 0
+    await reorderTask({ id: taskId, newPosition: currentMin - 1 })
+  }
+
+  const handleFocusTask = (taskId: Id<'tasks'>) => {
+    navigate({ to: '/tasks/$taskId', params: { taskId } })
+  }
+
+  const handleDeleteTask = async (taskId: Id<'tasks'>) => {
+    await deleteTask({ id: taskId })
+  }
+
   const handleDragStart = (event: DragStartEvent) => {
-    setActiveId(event.active.id as string)
+    setActiveId(event.active.id as Id<'tasks'>)
   }
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event
-    setActiveId(null)
-
-    if (!over || active.id === over.id || !tasks) return
-
-    const oldIndex = tasks.findIndex((t) => t._id === active.id)
-    const newIndex = tasks.findIndex((t) => t._id === over.id)
-
-    // Calculate the new position value
-    const reorderedTasks = arrayMove(tasks, oldIndex, newIndex)
-    let newPosition: number
-
-    if (newIndex === 0) {
-      // Moving to top - position before the (now) second item
-      newPosition = (reorderedTasks[1]?.position ?? 0) - 1
-    } else if (newIndex === reorderedTasks.length - 1) {
-      // Moving to bottom - position after the (now) second-to-last item
-      newPosition = (reorderedTasks[reorderedTasks.length - 2]?.position ?? 0) + 1
-    } else {
-      // Moving to middle - position between neighbors
-      const prevPos = reorderedTasks[newIndex - 1]?.position ?? 0
-      const nextPos = reorderedTasks[newIndex + 1]?.position ?? 0
-      newPosition = (prevPos + nextPos) / 2
+    if (!over || active.id === over.id || orderedTasks.length === 0) {
+      setActiveId(null)
+      return
     }
 
-    await reorderTask({ id: active.id as Id<"tasks">, newPosition })
+    const oldIndex = orderedTasks.findIndex((t) => t._id === active.id)
+    const newIndex = orderedTasks.findIndex((t) => t._id === over.id)
+    if (oldIndex === -1 || newIndex === -1) return
+
+    // Don't allow reordering into the pinned spot (index 0)
+    if (newIndex === 0) {
+      setActiveId(null)
+      return
+    }
+
+    const newOrder = arrayMove(orderedTasks, oldIndex, newIndex)
+    setOrderedTasks(newOrder)
+
+    let newPosition: number
+    if (newIndex === newOrder.length - 1) {
+      newPosition = (newOrder[newOrder.length - 2]?.position ?? 0) + 1
+    } else {
+      const prev = newOrder[newIndex - 1]?.position ?? 0
+      const next = newOrder[newIndex + 1]?.position ?? 0
+      newPosition = (prev + next) / 2
+    }
+
+    await reorderTask({ id: active.id as Id<'tasks'>, newPosition })
+
+    setTimeout(() => {
+      setActiveId(null)
+    }, 200)
   }
 
   const handleDragCancel = () => {
     setActiveId(null)
   }
 
-  // Find the currently dragged task for the overlay
-  const activeTask = activeId ? tasks?.find(t => t._id === activeId) : null
+  const activeTask = activeId
+    ? orderedTasks.find((t) => t._id === activeId) ?? null
+    : null
+
+  const pinnedTask = orderedTasks[0]
+  const regularTasks = orderedTasks.slice(1)
 
   return (
-    <div className="flex flex-col h-screen bg-background text-foreground font-sans">
-      {/* Task List Area */}
-      <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
-        <div className="max-w-4xl mx-auto pl-12 pr-4">
-          {tasks === undefined ? (
+    <div className="min-h-screen bg-background text-foreground font-sans">
+      {/* Pinned Task - Fixed at top */}
+      {pinnedTask && (
+        <div
+          ref={pinnedRef}
+          className="fixed top-0 left-0 right-0 z-50 bg-background pt-4 pb-4 px-4"
+        >
+          <div className="max-w-4xl mx-auto px-12 relative">
+            <div className="absolute -top-[100vh] left-0 right-0 h-[100vh] bg-background pointer-events-none" />
+            <div className="absolute top-full left-0 right-0 h-8 bg-gradient-to-b from-background to-transparent pointer-events-none" />
+            <TaskCard
+              task={pinnedTask}
+              isPinned={true}
+              onTaskClick={handleTaskClick}
+              onDelete={handleDeleteTask}
+              onPin={handlePinTask}
+              onFocus={handleFocusTask}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Task List */}
+      <div
+        className="p-4 pb-32"
+        style={{ paddingTop: pinnedTask ? `${pinnedHeight + 16}px` : '1rem' }}
+      >
+        <div className="max-w-4xl mx-auto px-12">
+          {queryTasks === undefined ? (
             <div className="flex items-center justify-center text-muted-foreground py-20">
               Loading tasks...
             </div>
-          ) : tasks.length === 0 ? (
+          ) : regularTasks.length === 0 && !pinnedTask ? (
             <div className="flex items-center justify-center text-muted-foreground py-20">
               No tasks yet. Start by typing below!
             </div>
@@ -349,18 +431,36 @@ function App() {
               onDragEnd={handleDragEnd}
               onDragCancel={handleDragCancel}
             >
-              <TaskList
-                tasks={tasks}
-                onTaskClick={handleTaskClick}
-              />
+              <SortableContext
+                items={regularTasks.map((t) => t._id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <div className="flex flex-col gap-4">
+                  {regularTasks.map((task) => (
+                    <SortableTaskItem
+                      key={task._id}
+                      task={task}
+                      isPinned={false}
+                      onTaskClick={handleTaskClick}
+                      onDelete={handleDeleteTask}
+                      onPin={handlePinTask}
+                      onFocus={handleFocusTask}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
 
-              {/* Drag Overlay - the floating card that follows the cursor */}
-              <DragOverlay>
+              <DragOverlay
+                dropAnimation={{
+                  duration: 200,
+                  easing: 'ease-out',
+                }}
+              >
                 {activeTask ? (
                   <div className="relative">
                     <TaskCard
                       task={activeTask}
-                      isPinned={tasks.findIndex(t => t._id === activeId) === 0}
+                      isPinned={false}
                       isOverlay
                     />
                   </div>
@@ -371,9 +471,53 @@ function App() {
         </div>
       </div>
 
-      {/* Input Area */}
-      <div className="p-4 border-t border-border bg-card/50 backdrop-blur-md">
-        <form onSubmit={handleSubmit} className="max-w-4xl mx-auto flex gap-2 items-end">
+      {/* Input Area - Fixed at bottom */}
+      <div className="fixed bottom-0 left-0 right-0 p-4 border-t border-border bg-card/80 backdrop-blur-md z-[100]">
+        <div className="absolute left-4 bottom-4">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="icon" className="rounded-full shrink-0">
+                {theme === 'light' && <Sun className="w-4 h-4 text-orange-500" />}
+                {theme === 'dark' && <Moon className="w-4 h-4 text-blue-400" />}
+                {theme === 'system' && <Monitor className="w-4 h-4 text-slate-400" />}
+                <span className="sr-only">Toggle theme</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-40 p-2" align="start">
+              <div className="flex flex-col gap-1">
+                <Button
+                  variant={theme === 'light' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="justify-start gap-2"
+                  onClick={() => setTheme('light')}
+                >
+                  <Sun className="w-4 h-4" /> Light
+                </Button>
+                <Button
+                  variant={theme === 'dark' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="justify-start gap-2"
+                  onClick={() => setTheme('dark')}
+                >
+                  <Moon className="w-4 h-4" /> Dark
+                </Button>
+                <Button
+                  variant={theme === 'system' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="justify-start gap-2"
+                  onClick={() => setTheme('system')}
+                >
+                  <Monitor className="w-4 h-4" /> System
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="max-w-4xl mx-auto flex gap-2 items-end px-12"
+        >
           <textarea
             ref={textareaRef}
             value={text}
@@ -381,47 +525,8 @@ function App() {
             onKeyDown={handleKeyDown}
             placeholder="Type a new task... (Shift+Enter for new line)"
             rows={1}
-            className="flex-1 bg-muted border border-input rounded-2xl pl-4 pr-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-all placeholder:text-muted-foreground resize-none overflow-y-auto leading-relaxed scrollbar-gutter-stable"
+            className="flex-1 bg-muted border border-input rounded-2xl pl-4 pr-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-all placeholder:text-muted-foreground resize-none overflow-y-auto leading-relaxed scrollbar-gutter-stable"
           />
-
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="icon" className="rounded-full shrink-0">
-                {theme === "light" && <Sun className="w-4 h-4 text-orange-500" />}
-                {theme === "dark" && <Moon className="w-4 h-4 text-blue-400" />}
-                {theme === "system" && <Monitor className="w-4 h-4 text-slate-400" />}
-                <span className="sr-only">Toggle theme</span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-40 p-2" align="end">
-              <div className="flex flex-col gap-1">
-                <Button
-                  variant={theme === "light" ? "secondary" : "ghost"}
-                  size="sm"
-                  className="justify-start gap-2"
-                  onClick={() => setTheme("light")}
-                >
-                  <Sun className="w-4 h-4" /> Light
-                </Button>
-                <Button
-                  variant={theme === "dark" ? "secondary" : "ghost"}
-                  size="sm"
-                  className="justify-start gap-2"
-                  onClick={() => setTheme("dark")}
-                >
-                  <Moon className="w-4 h-4" /> Dark
-                </Button>
-                <Button
-                  variant={theme === "system" ? "secondary" : "ghost"}
-                  size="sm"
-                  className="justify-start gap-2"
-                  onClick={() => setTheme("system")}
-                >
-                  <Monitor className="w-4 h-4" /> System
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
 
           <Button
             type="submit"
