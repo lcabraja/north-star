@@ -8,6 +8,17 @@ import { Button } from '@/components/ui/button'
 import { TaskMarkdown } from '@/components/task-markdown'
 import { cn } from '@/lib/utils'
 
+function formatTime(seconds: number) {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  return [
+    h > 0 ? h.toString().padStart(2, '0') : null,
+    m.toString().padStart(2, '0'),
+    s.toString().padStart(2, '0')
+  ].filter(Boolean).join(':')
+}
+
 export const Route = createFileRoute('/tasks/$taskId')({
   component: TaskDetail,
 })
@@ -16,9 +27,49 @@ function TaskDetail() {
   const { taskId } = Route.useParams()
   const task = useQuery(api.tasks.get, { id: taskId as Id<'tasks'> })
   const updateTask = useMutation(api.tasks.update)
+  const startSession = useMutation(api.tasks.startSession)
+  const updateSession = useMutation(api.tasks.updateSession)
+  const stopSession = useMutation(api.tasks.stopSession)
   
   const [isEditing, setIsEditing] = useState(false)
   const [editText, setEditText] = useState('')
+  const [sessionSeconds, setSessionSeconds] = useState(0)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+
+  useEffect(() => {
+    let activeSessionId: string | null = null;
+    
+    const initSession = async () => {
+      const id = await startSession({ id: taskId as Id<'tasks'> })
+      if (id) {
+        setSessionId(id)
+        activeSessionId = id
+      }
+    }
+    
+    initSession()
+
+    const interval = setInterval(() => {
+      setSessionSeconds(s => {
+        const nextSeconds = s + 1
+        if (activeSessionId) {
+          updateSession({ 
+            id: taskId as Id<'tasks'>, 
+            sessionId: activeSessionId, 
+            time_elapsed: nextSeconds 
+          })
+        }
+        return nextSeconds
+      })
+    }, 1000)
+
+    return () => {
+      clearInterval(interval)
+      if (activeSessionId) {
+        stopSession({ id: taskId as Id<'tasks'>, sessionId: activeSessionId })
+      }
+    }
+  }, [taskId, startSession, updateSession, stopSession])
 
   useEffect(() => {
     if (task) {
@@ -54,6 +105,11 @@ function TaskDetail() {
     await updateTask({ id: taskId as Id<'tasks'>, text: editText })
     setIsEditing(false)
   }
+
+  const totalTimeSpent = (task.sessions?.reduce((acc, s) => {
+    if (s.id === sessionId) return acc
+    return acc + s.time_elapsed
+  }, 0) ?? 0) + sessionSeconds
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -123,7 +179,7 @@ function TaskDetail() {
                 <textarea
                   value={editText}
                   onChange={(e) => setEditText(e.target.value)}
-                  className="flex-1 w-full bg-transparent border-none focus:ring-0 p-4 md:p-8 text-lg font-mono leading-relaxed resize-none focus:outline-none scrollbar-thin scrollbar-thumb-border"
+                  className="flex-1 w-full bg-transparent border-none focus:ring-0 p-4 md:p-8 text-xl font-mono leading-relaxed resize-none focus:outline-none scrollbar-thin scrollbar-thumb-border"
                   placeholder="Write your task content here..."
                   autoFocus
                 />
@@ -150,7 +206,8 @@ function TaskDetail() {
                   text={task.text}
                   className={cn(
                     "max-w-none prose prose-slate dark:prose-invert prose-p:my-2 prose-headings:mb-4 prose-headings:mt-6 prose-pre:bg-transparent prose-pre:p-0",
-                    isShortTask ? "text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.1] prose-h1:text-inherit prose-p:text-inherit" : "prose-lg"
+                    "text-xl prose-xl",
+                    isShortTask && "font-semibold tracking-tight leading-[1.1] prose-h1:text-inherit prose-p:text-inherit"
                   )}
                 />
               </div>
@@ -169,6 +226,18 @@ function TaskDetail() {
                   <p className="text-[10px] text-muted-foreground/60 leading-none">
                     Last updated {new Date().toLocaleTimeString(undefined, { timeStyle: 'short' })}
                   </p>
+                </div>
+              </div>
+
+              <div className="flex-1 flex items-center justify-center gap-8 px-4 py-2 bg-muted/20 rounded-xl border border-border/50">
+                <div className="flex flex-col items-center">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">Session</span>
+                  <span className="text-sm font-mono font-medium tabular-nums">{formatTime(sessionSeconds)}</span>
+                </div>
+                <div className="w-px h-8 bg-border/50" />
+                <div className="flex flex-col items-center">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">Total Time</span>
+                  <span className="text-sm font-mono font-medium tabular-nums">{formatTime(totalTimeSpent)}</span>
                 </div>
               </div>
               

@@ -19,7 +19,18 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { GripVertical, Monitor, Moon, Pin, Send, Sun, Trash2, Maximize2 } from 'lucide-react'
+import {
+  GripVertical,
+  Monitor,
+  Moon,
+  Pin,
+  Send,
+  Sun,
+  Trash2,
+  MoreHorizontal,
+  CheckCircle2,
+  Edit2,
+} from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -51,18 +62,12 @@ function TaskCard({
   isDragging = false,
   isOverlay = false,
   onTaskClick,
-  onDelete,
-  onPin,
-  onFocus,
 }: {
   task: Task
   isPinned?: boolean
   isDragging?: boolean
   isOverlay?: boolean
   onTaskClick?: (e: React.MouseEvent, id: Id<'tasks'>) => void
-  onDelete?: (id: Id<'tasks'>) => void
-  onPin?: (id: Id<'tasks'>) => void
-  onFocus?: (id: Id<'tasks'>) => void
 }) {
   const allLines = task.text.replace(/\r\n/g, '\n').split('\n')
   const isMultiline = allLines.length > 1
@@ -105,50 +110,6 @@ function TaskCard({
             {previewText}
           </p>
         )}
-
-        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          {isPinned ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-rose-100 hover:bg-rose-400 hover:text-white"
-              onClick={(e) => {
-                e.stopPropagation();
-                onFocus?.(task._id);
-              }}
-            >
-              <Maximize2 className="h-4 w-4" />
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-muted-foreground hover:bg-rose-100 hover:text-rose-600"
-              onClick={(e) => {
-                e.stopPropagation();
-                onPin?.(task._id);
-              }}
-            >
-              <Pin className="h-4 w-4" />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "h-8 w-8",
-              isPinned
-                ? "text-rose-100 hover:bg-rose-400 hover:text-white"
-                : "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            )}
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete?.(task._id);
-            }}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
       </div>
 
       <div className="flex items-center justify-between mt-2">
@@ -164,19 +125,18 @@ function TaskCard({
           })}
         </span>
         <div className="flex items-center gap-2">
-          {isPinned && (
+          {isPinned ? (
             <Pin className="w-3 h-3 text-rose-100 fill-current" />
+          ) : (
+            <span
+              className={cn(
+                'text-[10px] italic transition-opacity duration-200',
+                'text-muted-foreground opacity-0 group-hover:opacity-100'
+              )}
+            >
+              Cmd + Click to focus
+            </span>
           )}
-          <span
-            className={cn(
-              'text-[10px] italic transition-opacity duration-200',
-              isPinned
-                ? 'text-rose-100'
-                : 'text-muted-foreground opacity-0 group-hover:opacity-100'
-            )}
-          >
-            Cmd + Click to focus
-          </span>
         </div>
       </div>
     </div>
@@ -193,6 +153,7 @@ function SortableTaskItem({
   onDelete,
   onPin,
   onFocus,
+  onComplete,
 }: {
   task: Task
   isPinned: boolean
@@ -200,6 +161,7 @@ function SortableTaskItem({
   onDelete: (id: Id<'tasks'>) => void
   onPin: (id: Id<'tasks'>) => void
   onFocus: (id: Id<'tasks'>) => void
+  onComplete: (id: Id<'tasks'>) => void
 }) {
   const {
     attributes,
@@ -233,14 +195,66 @@ function SortableTaskItem({
         </button>
       )}
 
+      <div className={cn(
+        'absolute -right-10 top-1/2 -translate-y-1/2',
+        'opacity-0 group-hover:opacity-100 transition-opacity duration-200'
+      )}>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-accent/50 rounded-md"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <MoreHorizontal className="w-5 h-5" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-40 p-2" align="center" side="bottom" sideOffset={5}>
+            <div className="flex flex-col gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start gap-2 h-8"
+                onClick={() => onComplete(task._id)}
+              >
+                <CheckCircle2 className="w-4 h-4 text-green-500" /> Done
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start gap-2 h-8"
+                onClick={() => onPin(task._id)}
+              >
+                <Pin className="w-4 h-4 text-rose-500" /> Pin
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start gap-2 h-8"
+                onClick={() => onFocus(task._id)}
+              >
+                <Edit2 className="w-4 h-4 text-blue-500" /> Edit
+              </Button>
+              <div className="h-px bg-border my-1" />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start gap-2 h-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                onClick={() => onDelete(task._id)}
+              >
+                <Trash2 className="w-4 h-4" /> Delete
+              </Button>
+            </div>
+          </PopoverContent>
+        </Popover>
+      </div>
+
       <TaskCard
         task={task}
         isPinned={isPinned}
         isDragging={isDragging}
         onTaskClick={onTaskClick}
-        onDelete={onDelete}
-        onPin={onPin}
-        onFocus={onFocus}
       />
     </div>
   )
@@ -254,6 +268,7 @@ function App() {
   const addTask = useMutation(api.tasks.add)
   const reorderTask = useMutation(api.tasks.reorder)
   const deleteTask = useMutation(api.tasks.remove)
+  const completeTask = useMutation(api.tasks.complete)
 
   const [orderedTasks, setOrderedTasks] = useState<Task[]>([])
   const [activeId, setActiveId] = useState<Id<'tasks'> | null>(null)
@@ -317,6 +332,9 @@ function App() {
   const handleTaskClick = (e: React.MouseEvent, taskId: Id<'tasks'>) => {
     if (e.metaKey || e.ctrlKey) {
       e.preventDefault()
+      handlePinTask(taskId)
+      navigate({ to: '/tasks/$taskId', params: { taskId } })
+    } else if (taskId === orderedTasks[0]?._id) {
       navigate({ to: '/tasks/$taskId', params: { taskId } })
     }
   }
@@ -333,6 +351,10 @@ function App() {
 
   const handleDeleteTask = async (taskId: Id<'tasks'>) => {
     await deleteTask({ id: taskId })
+  }
+
+  const handleCompleteTask = async (taskId: Id<'tasks'>) => {
+    await completeTask({ id: taskId })
   }
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -397,13 +419,14 @@ function App() {
           <div className="max-w-4xl mx-auto px-12 relative">
             <div className="absolute -top-[100vh] left-0 right-0 h-[100vh] bg-background pointer-events-none" />
             <div className="absolute top-full left-0 right-0 h-8 bg-gradient-to-b from-background to-transparent pointer-events-none" />
-            <TaskCard
+            <SortableTaskItem
               task={pinnedTask}
               isPinned={true}
               onTaskClick={handleTaskClick}
               onDelete={handleDeleteTask}
               onPin={handlePinTask}
               onFocus={handleFocusTask}
+              onComplete={handleCompleteTask}
             />
           </div>
         </div>
@@ -445,6 +468,7 @@ function App() {
                       onDelete={handleDeleteTask}
                       onPin={handlePinTask}
                       onFocus={handleFocusTask}
+                      onComplete={handleCompleteTask}
                     />
                   ))}
                 </div>
