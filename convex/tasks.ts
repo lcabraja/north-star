@@ -33,3 +33,30 @@ export const add = mutation({
     });
   },
 });
+
+export const get = query({
+  args: { id: v.id("tasks") },
+  handler: async (ctx, args) => {
+    return await ctx.db.get(args.id);
+  },
+});
+
+export const update = mutation({
+  args: {
+    id: v.id("tasks"),
+    text: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.id, { text: args.text });
+  },
+});
+
+export const reorder = mutation({
+  args: {
+    id: v.id("tasks"),
+    newPosition: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.id, { position: args.newPosition });
+  },
+});
