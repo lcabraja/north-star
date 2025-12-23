@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, Link } from '@tanstack/react-router'
 import { useQuery, useMutation } from 'convex/react'
 import {
   DndContext,
@@ -30,9 +30,14 @@ import {
   MoreHorizontal,
   CheckCircle2,
   Edit2,
+  FolderPlus,
+  LayoutGrid,
+  History,
+  Pencil,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Popover,
   PopoverContent,
@@ -51,7 +56,14 @@ type Task = {
   position?: number
 }
 
-export const Route = createFileRoute('/')({ component: App })
+export const Route = createFileRoute('/')({
+  validateSearch: (search: Record<string, unknown>) => {
+    return {
+      projectId: (search.projectId as string) || undefined,
+    }
+  },
+  component: App,
+})
 
 // -----------------------------------------------------------------------------
 // Presentational: Task Card
@@ -264,20 +276,40 @@ function SortableTaskItem({
 // Main App
 // -----------------------------------------------------------------------------
 function App() {
-  const queryTasks = useQuery(api.tasks.list)
+  const { projectId } = Route.useSearch()
+  const currentProjectId = projectId as Id<'projects'> | undefined
+
+  const queryTasks = useQuery(api.tasks.list, { projectId: currentProjectId })
+  const projects = useQuery(api.projects.list, {})
+
   const addTask = useMutation(api.tasks.add)
   const reorderTask = useMutation(api.tasks.reorder)
   const deleteTask = useMutation(api.tasks.remove)
   const completeTask = useMutation(api.tasks.complete)
+  const createProject = useMutation(api.projects.create)
+  const updateProject = useMutation(api.projects.update)
+  const completeProject = useMutation(api.projects.complete)
+
+  const projectStats = useQuery(
+    api.tasks.getProjectStats,
+    currentProjectId ? { projectId: currentProjectId } : 'skip'
+  )
 
   const [orderedTasks, setOrderedTasks] = useState<Task[]>([])
   const [activeId, setActiveId] = useState<Id<'tasks'> | null>(null)
   const [text, setText] = useState('')
+  const [newProjectName, setNewProjectName] = useState('')
+  const [isCreatingProject, setIsCreatingProject] = useState(false)
+  const [editingProjectId, setEditingProjectId] = useState<Id<'projects'> | null>(null)
+  const [editProjectName, setEditProjectName] = useState('')
+
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const pinnedRef = useRef<HTMLDivElement>(null)
   const [pinnedHeight, setPinnedHeight] = useState(0)
   const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
+
+  const currentProject = projects?.find(p => p._id === currentProjectId)
 
   // Track height of pinned task to offset the list
   useEffect(() => {
@@ -312,7 +344,7 @@ function App() {
   const handleSubmit = async (e?: React.FormEvent, atTop = false) => {
     e?.preventDefault()
     if (!text.trim()) return
-    await addTask({ text, atTop })
+    await addTask({ text, atTop, projectId: currentProjectId })
     setText('')
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
   }
@@ -405,8 +437,16 @@ function App() {
     ? orderedTasks.find((t) => t._id === activeId) ?? null
     : null
 
-  const pinnedTask = orderedTasks[0]
-  const regularTasks = orderedTasks.slice(1)
+  // In "All Tasks" view (no projectId), don't show a pinned task
+  const pinnedTask = currentProjectId ? orderedTasks[0] : null
+  const regularTasks = currentProjectId ? orderedTasks.slice(1) : orderedTasks
+
+  const formatDuration = (ms: number) => {
+    const minutes = Math.floor(ms / 60000)
+    const hours = Math.floor(minutes / 60)
+    if (hours > 0) return `${hours}h ${minutes % 60}m`
+    return `${minutes}m`
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
@@ -497,7 +537,7 @@ function App() {
 
       {/* Input Area - Fixed at bottom */}
       <div className="fixed bottom-0 left-0 right-0 p-4 border-t border-border bg-card/80 backdrop-blur-md z-[100]">
-        <div className="absolute left-4 bottom-4">
+        <div className="absolute left-4 bottom-4 flex items-center gap-1">
           <Popover>
             <PopoverTrigger asChild>
               <Button variant="outline" size="icon" className="rounded-full shrink-0">
@@ -507,7 +547,7 @@ function App() {
                 <span className="sr-only">Toggle theme</span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-40 p-2" align="start">
+            <PopoverContent className="w-40 p-2" align="start" side="top" sideOffset={8}>
               <div className="flex flex-col gap-1">
                 <Button
                   variant={theme === 'light' ? 'secondary' : 'ghost'}
@@ -536,6 +576,137 @@ function App() {
               </div>
             </PopoverContent>
           </Popover>
+
+          <div className="h-8 w-px bg-border mx-2" />
+
+          <Link to="/completed">
+            <Button variant="outline" size="icon" className="rounded-full shrink-0">
+              <History className="w-4 h-4 text-muted-foreground" />
+              <span className="sr-only">Completed Tasks</span>
+            </Button>
+          </Link>
+
+          <div className="h-8 w-px bg-border mx-2" />
+
+          <Popover open={isCreatingProject} onOpenChange={setIsCreatingProject}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className="rounded-full gap-2 px-4 border-dashed hover:border-solid transition-all group">
+                <LayoutGrid className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                <span className="max-w-[100px] truncate">
+                  {currentProject?.name ?? 'All Tasks'}
+                </span>
+                {currentProjectId && projectStats && (
+                  <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded-md font-mono text-muted-foreground">
+                    {formatDuration(projectStats.totalTimeSpent)}
+                  </span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-72 p-2" align="start" side="top" sideOffset={12}>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between px-2 py-1.5">
+                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Projects</span>
+                  {currentProjectId && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 text-muted-foreground hover:text-green-500 hover:bg-green-500/10 rounded-md"
+                      title="Mark Project as Done"
+                      onClick={async () => {
+                        await completeProject({ id: currentProjectId })
+                        navigate({ to: '/', search: { projectId: undefined } })
+                      }}
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
+                <Button
+                  variant={!currentProjectId ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="justify-start gap-2 h-9"
+                  onClick={() => navigate({ to: '/', search: { projectId: undefined } })}
+                >
+                  <LayoutGrid className="w-4 h-4" /> All Tasks
+                </Button>
+
+                <div className="max-h-48 overflow-y-auto pr-1 scrollbar-thin">
+                  {projects?.map(p => (
+                    <div key={p._id} className="flex items-center gap-1 group">
+                      {editingProjectId === p._id ? (
+                        <form
+                          className="flex-1 flex gap-2 p-1"
+                          onSubmit={async (e) => {
+                            e.preventDefault()
+                            if (!editProjectName.trim()) return
+                            await updateProject({ id: p._id, name: editProjectName })
+                            setEditingProjectId(null)
+                          }}
+                        >
+                          <Input
+                            autoFocus
+                            value={editProjectName}
+                            onChange={(e) => setEditProjectName(e.target.value)}
+                            className="h-8 text-xs rounded-lg"
+                            onBlur={() => setEditingProjectId(null)}
+                          />
+                        </form>
+                      ) : (
+                        <>
+                          <Button
+                            variant={currentProjectId === p._id ? 'secondary' : 'ghost'}
+                            size="sm"
+                            className="flex-1 justify-start gap-2 h-9 text-left relative overflow-hidden"
+                            onClick={() => navigate({ to: '/', search: { projectId: p._id } })}
+                          >
+                            <div className="w-2 h-2 rounded-full bg-primary/40 group-hover:bg-primary transition-colors" />
+                            <span className="flex-1 truncate">{p.name}</span>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg text-muted-foreground hover:text-primary"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingProjectId(p._id)
+                              setEditProjectName(p.name)
+                            }}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="h-px bg-border my-1" />
+
+                <form
+                  className="flex gap-2 p-1"
+                  onSubmit={async (e: React.FormEvent) => {
+                    e.preventDefault()
+                    if (!newProjectName.trim()) return
+                    const id = await createProject({ name: newProjectName })
+                    setNewProjectName('')
+                    setIsCreatingProject(false)
+                    navigate({ to: '/', search: { projectId: id } })
+                  }}
+                >
+                  <Input
+                    size={1}
+                    value={newProjectName}
+                    onChange={(e) => setNewProjectName(e.target.value)}
+                    placeholder="New..."
+                    className="h-8 text-xs rounded-lg bg-muted/30 border-dashed focus:border-solid transition-all"
+                  />
+                  <Button type="submit" size="icon" className="h-8 w-8 shrink-0 rounded-lg shadow-sm">
+                    <FolderPlus className="w-4 h-4" />
+                  </Button>
+                </form>
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
 
         <form
@@ -547,7 +718,7 @@ function App() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type a new task... (Shift+Enter for new line)"
+            placeholder="New..."
             rows={1}
             className="flex-1 bg-muted border border-input rounded-2xl pl-4 pr-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-all placeholder:text-muted-foreground resize-none overflow-y-auto leading-relaxed scrollbar-gutter-stable"
           />
